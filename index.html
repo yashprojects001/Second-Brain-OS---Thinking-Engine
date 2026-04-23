@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Second Brain OS - Thinking Engine</title>
+<style>
+body{margin:0;font-family:Arial;background:#0b0b0b;color:#fff;overflow:hidden}
+#toolbar{position:fixed;top:10px;left:50%;transform:translateX(-50%);background:#1a1a1a;padding:10px;border-radius:10px;z-index:10}
+button{margin:5px;padding:8px 12px;background:#e50914;border:none;border-radius:6px;color:#fff;cursor:pointer}
+#canvas{width:100vw;height:100vh;position:relative}
+.node{position:absolute;padding:12px;background:#1e1e1e;border-radius:12px;min-width:140px;cursor:grab;transition:0.3s}
+.node textarea{width:100%;background:transparent;border:none;color:#fff;resize:none}
+.node.important{box-shadow:0 0 20px #e50914}
+.node.fade{opacity:0.2}
+svg{position:absolute;width:100%;height:100%;top:0;left:0;pointer-events:none}
+line{stroke:#888;stroke-width:2}
+#panel{position:fixed;right:10px;top:50%;transform:translateY(-50%);background:#111;padding:15px;border-radius:10px;width:200px}
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+<button onclick="addNode()">New Thought</button>
+<button onclick="connectMode=true">Connect</button>
+<button onclick="toggleFocus()">Focus Mode</button>
+<button onclick="saveData()">Save</button>
+<button onclick="loadData()">Load</button>
+</div>
+
+<div id="panel">
+<h4>🧠 Analytics</h4>
+<p id="total">Total: 0</p>
+<p id="top">Top Node: -</p>
+</div>
+
+<div id="canvas"></div>
+<svg id="lines"></svg>
+
+<script>
+let canvas=document.getElementById('canvas');
+let svg=document.getElementById('lines');
+let nodes=[];
+let connections=[];
+let connectMode=false;
+let selected=null;
+let focusNode=null;
+
+function addNode(x=200,y=200,text="Idea"){
+ let n=document.createElement('div');
+ n.className='node';
+ n.style.left=x+'px';
+ n.style.top=y+'px';
+ let t=document.createElement('textarea');
+ t.value=text;
+ n.appendChild(t);
+ canvas.appendChild(n);
+ nodes.push(n);
+ n.onmousedown=drag;
+ n.onclick=()=>handleConnect(n);
+ t.oninput=analyze;
+}
+
+function handleConnect(n){
+ if(connectMode){
+  if(!selected) selected=n;
+  else{
+   createLine(selected,n);
+   selected=null;
+   connectMode=false;
+   analyze();
+  }
+ } else {
+  focusNode=n;
+ }
+}
+
+function drag(e){
+ let node=e.target.closest('.node');
+ let ox=e.clientX-node.offsetLeft;
+ let oy=e.clientY-node.offsetTop;
+ function move(e){
+  node.style.left=(e.clientX-ox)+'px';
+  node.style.top=(e.clientY-oy)+'px';
+  updateLines();
+ }
+ document.addEventListener('mousemove',move);
+ document.addEventListener('mouseup',()=>{
+  document.removeEventListener('mousemove',move);
+ },{once:true});
+}
+
+function createLine(n1,n2){
+ let l=document.createElementNS('http://www.w3.org/2000/svg','line');
+ svg.appendChild(l);
+ connections.push({l,n1,n2});
+ updateLine(l,n1,n2);
+}
+
+function updateLine(l,n1,n2){
+ let r1=n1.getBoundingClientRect();
+ let r2=n2.getBoundingClientRect();
+ l.setAttribute('x1',r1.left+r1.width/2);
+ l.setAttribute('y1',r1.top+r1.height/2);
+ l.setAttribute('x2',r2.left+r2.width/2);
+ l.setAttribute('y2',r2.top+r2.height/2);
+}
+
+function updateLines(){
+ connections.forEach(c=>updateLine(c.l,c.n1,c.n2));
+}
+
+function analyze(){
+ document.getElementById('total').innerText="Total: "+nodes.length;
+ let max=0; let topNode="-";
+ nodes.forEach(n=>{
+  let count=connections.filter(c=>c.n1===n||c.n2===n).length;
+  if(count>max){max=count; topNode=n.querySelector('textarea').value}
+  n.classList.remove('important');
+ });
+ let top=nodes.find(n=>n.querySelector('textarea').value===topNode);
+ if(top) top.classList.add('important');
+ document.getElementById('top').innerText="Top Node: "+topNode;
+ autoSuggest();
+}
+
+function autoSuggest(){
+ nodes.forEach(a=>{
+  nodes.forEach(b=>{
+   if(a!==b){
+    let ta=a.querySelector('textarea').value.toLowerCase();
+    let tb=b.querySelector('textarea').value.toLowerCase();
+    if(ta.includes(tb.split(' ')[0]) && !isConnected(a,b)){
+      createLine(a,b);
+    }
+   }
+  })
+ })
+}
+
+function isConnected(a,b){
+ return connections.some(c=> (c.n1===a && c.n2===b)||(c.n1===b && c.n2===a));
+}
+
+function toggleFocus(){
+ nodes.forEach(n=>n.classList.add('fade'));
+ if(focusNode) focusNode.classList.remove('fade');
+}
+
+function saveData(){
+ let data=nodes.map(n=>({
+  x:n.offsetLeft,
+  y:n.offsetTop,
+  text:n.querySelector('textarea').value
+ }));
+ localStorage.setItem('brain_nodes',JSON.stringify(data));
+ alert('Saved');
+}
+
+function loadData(){
+ canvas.innerHTML=''; svg.innerHTML='';
+ nodes=[]; connections=[];
+ let data=JSON.parse(localStorage.getItem('brain_nodes')||'[]');
+ data.forEach(d=>addNode(d.x,d.y,d.text));
+ analyze();
+}
+
+setInterval(()=>{
+ nodes.forEach(n=>{
+  let x=n.offsetLeft + (Math.random()-0.5)*2;
+  let y=n.offsetTop + (Math.random()-0.5)*2;
+  n.style.left=x+'px';
+  n.style.top=y+'px';
+ });
+ updateLines();
+},100);
+
+addNode(300,200,'Start Thinking');
+</script>
+
+</body>
+</html>
